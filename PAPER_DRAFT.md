@@ -23,7 +23,7 @@ w(q) = softmax(B z(q))
 S(p | q) = w(q)^T x(p,q)
 ```
 
-The matrix `B` is fit using pairwise preferences from graded relevance labels. For each same-query pair with labels `y_i > y_j`, minimize `log(1 + exp(-(S_i - S_j)))` plus L2 regularization. The implementation constrains `w` to the probability simplex through softmax. It does not yet learn or validate the query-context vector; the benchmark must supply a principled, reproducible context feature or this component must be learned using training data only.
+The matrix `B` is fit using pairwise preferences from graded relevance labels. For each same-query pair with labels `y_i > y_j`, minimize `log(1 + exp(-(S_i - S_j)))` plus L2 regularization. The implementation constrains `w` to the probability simplex through softmax. Default optimization settings are 350 epochs, learning rate 1.0 with the implementation's decay schedule, L2=0.02, and 1,024 sampled preference pairs per epoch. It does not yet learn or validate the query-context vector; the benchmark must supply a principled, reproducible context feature or this component must be learned using training data only.
 
 Freshness may be represented with a predeclared exponential decay `F = exp(-ln(2) * age / half_life)`. A trust score must have an operational definition and provenance; it must not be described as factual correctness absent suitable labels.
 
@@ -60,7 +60,7 @@ At seed 7, the 30-, 90-, 180-, and 365-day freshness half-lives produced ACPR ND
 
 At the 180-day seed-7 setting, removing link changed ACPR NDCG from 0.4353 to 0.4338 (full-minus-ablated **+0.0014**, 95% interval [−0.0002, +0.0045]); removing text match reduced it to 0.4045 (**+0.0308**, [−0.0033, +0.0643]); removing freshness raised it to 0.4531 (**−0.0178**, [−0.0846, +0.0443]). The trust ablation is degenerate because the trust feature is constant zero.
 
-These results do not support the initial hypothesis that adaptive weighting improves over fixed fusion on this dataset. The sample is small (50 topics), the judgment pool is incomplete, 86.5% of qrel rows were removed by the conservative article-license filter, the citation graph resolves only about 3% of bibliography entries to permitted corpus documents, query-context values are hand-designed heuristics, and trust is absent. This is a partial reranking study, not exhaustive retrieval and not evidence about Google Search. Synthetic demo numbers remain software sanity checks only.
+These results do not support the initial hypothesis that adaptive weighting improves over fixed fusion on this dataset. The sample is small (50 topics), the judgment pool is incomplete, 86.5% of qrel rows were removed by the conservative article-license filter, the citation graph resolves only about 3% of bibliography entries to permitted corpus documents, query-context values are hand-designed heuristics, and trust is absent. This is a partial reranking study, not exhaustive retrieval and not evidence about Google Search. Synthetic demo numbers remain software sanity checks only. The multi-seed 180-day result uses `acpr.py` SHA-256 `7b97d16bdc783ea26c15b9f6e57162a184ce764f21fc35364e7f4b6ae717677a` (source commit `c5f9824`); input and preprocessing hashes are recorded in the local manifest and run outputs.
 
 ## 6. Limitations
 

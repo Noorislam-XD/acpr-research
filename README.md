@@ -36,7 +36,7 @@ python acpr.py judged_candidates.csv --folds 5 --ablations --edges web_edges.csv
 
 `--demo` generates toy labels from a known synthetic rule. It only checks that the optimization/evaluation pipeline executes; its scores are **not research evidence**.
 
-`--output` saves the same JSON printed to the console, including the Python version, code SHA-256, input CSV and optional edge-list hashes, seed, epoch count, repeat count, and split fraction. Keep the result JSON with the exact input files and record the dataset terms and preprocessing separately. The hash proves file identity, not dataset permission or scientific validity.
+`--output` saves the same JSON printed to the console, including the Python version, code SHA-256, input CSV and optional edge-list hashes, seed, epochs, learning rate, L2 regularization, preference pairs per epoch, repeat/fold settings, NDCG cutoff, and bootstrap count. Keep the result JSON with the exact input files and record the dataset terms and preprocessing separately. The hash proves file identity, not dataset permission or scientific validity.
 
 `--ablations` trains four additional adaptive models, each with one signal removed, and reports macro NDCG@10 plus paired query-bootstrap intervals for the full-model minus ablated-model difference. It also reports per-ablation and total ablation training time. The option multiplies training time and should be enabled for research runs, not quick smoke checks. A positive delta means removing that signal reduced NDCG on that split; an interval spanning zero is inconclusive.
 

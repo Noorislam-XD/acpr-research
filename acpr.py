@@ -357,7 +357,8 @@ def synthetic_demo(seed: int = 43, query_count: int = 80, docs_per_query: int = 
 
 def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int = 7,
         epochs: int = 350, hits_by_query: dict[str, dict[str, float]] | None = None,
-        ablations: bool = False, test_query_ids: set[str] | None = None) -> dict:
+        ablations: bool = False, test_query_ids: set[str] | None = None,
+        learning_rate: float = 1.0, l2: float = 0.02, pairs_per_epoch: int = 1024) -> dict:
     if test_query_ids is None:
         train, test = _split_queries(candidates, test_fraction, seed)
     else:
@@ -370,10 +371,12 @@ def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int 
             raise ValueError("query-disjoint fold must have non-empty train and test queries")
     train, test, signal_scaling = scale_from_training(train, test)
     started = time.perf_counter()
-    matrix = fit_adaptive_weights(train, epochs=epochs, seed=seed)
+    matrix = fit_adaptive_weights(train, epochs=epochs, learning_rate=learning_rate, l2=l2,
+                                  seed=seed, pairs_per_epoch=pairs_per_epoch)
     fixed_context = (0.25, 0.25, 0.25, 0.25)
     fixed_train = [Candidate(row.query_id, row.doc_id, row.relevance, row.signals, fixed_context) for row in train]
-    fixed_matrix = fit_adaptive_weights(fixed_train, epochs=epochs, seed=seed)
+    fixed_matrix = fit_adaptive_weights(fixed_train, epochs=epochs, learning_rate=learning_rate, l2=l2,
+                                        seed=seed, pairs_per_epoch=pairs_per_epoch)
     fixed_weights = adaptive_weights(fixed_matrix, fixed_context)
     train_seconds = time.perf_counter() - started
     result = {
@@ -399,7 +402,8 @@ def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int 
             ablated_train = _mask_signal(train, index)
             ablated_test = _mask_signal(test, index)
             fit_started = time.perf_counter()
-            ablated_matrix = fit_adaptive_weights(ablated_train, epochs=epochs, seed=seed)
+            ablated_matrix = fit_adaptive_weights(ablated_train, epochs=epochs, learning_rate=learning_rate,
+                                                  l2=l2, seed=seed, pairs_per_epoch=pairs_per_epoch)
             fit_seconds = time.perf_counter() - fit_started
             per_query = {}
             for query_id, rows in _group(ablated_test).items():
@@ -426,12 +430,14 @@ def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int 
 def run_repeated(candidates: Sequence[Candidate], repeats: int = 5, test_fraction: float = 0.25,
                  seed: int = 7, epochs: int = 350,
                  hits_edges: Sequence[tuple[str, str]] | None = None,
-                 ablations: bool = False) -> dict:
+                 ablations: bool = False, learning_rate: float = 1.0,
+                 l2: float = 0.02, pairs_per_epoch: int = 1024) -> dict:
     """Repeat query-disjoint holdouts with different seeded query partitions."""
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
     hits_by_query = query_hits_scores(candidates, hits_edges) if hits_edges is not None else None
-    runs = [run(candidates, test_fraction, seed + index, epochs, hits_by_query, ablations)
+    runs = [run(candidates, test_fraction, seed + index, epochs, hits_by_query, ablations,
+                learning_rate=learning_rate, l2=l2, pairs_per_epoch=pairs_per_epoch)
             for index in range(repeats)]
     names = sorted(runs[0]["test_evaluation"]["macro_ndcg_at_k"])
     summary = {}
@@ -455,7 +461,8 @@ def run_repeated(candidates: Sequence[Candidate], repeats: int = 5, test_fractio
 
 def run_kfold(candidates: Sequence[Candidate], folds: int = 5, seed: int = 7, epochs: int = 350,
               hits_edges: Sequence[tuple[str, str]] | None = None, ablations: bool = False,
-              bootstrap_samples: int = 4000) -> dict:
+              bootstrap_samples: int = 4000, learning_rate: float = 1.0,
+              l2: float = 0.02, pairs_per_epoch: int = 1024) -> dict:
     """Evaluate each query once in seeded, query-disjoint k-fold cross-validation."""
     query_ids = sorted(_group(candidates))
     if folds < 2 or folds > len(query_ids):
@@ -464,7 +471,8 @@ def run_kfold(candidates: Sequence[Candidate], folds: int = 5, seed: int = 7, ep
     test_sets = [set(query_ids[index::folds]) for index in range(folds)]
     hits_by_query = query_hits_scores(candidates, hits_edges) if hits_edges is not None else None
     runs = [run(candidates, seed=seed + index, epochs=epochs, hits_by_query=hits_by_query,
-                ablations=ablations, test_query_ids=test_ids)
+                ablations=ablations, test_query_ids=test_ids, learning_rate=learning_rate,
+                l2=l2, pairs_per_epoch=pairs_per_epoch)
             for index, test_ids in enumerate(test_sets)]
 
     per_query: dict[str, dict[str, float]] = {}
@@ -536,6 +544,9 @@ def main():
     parser.add_argument("--demo", action="store_true", help="run a generated toy sanity check; not a research result")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--epochs", type=int, default=350)
+    parser.add_argument("--learning-rate", type=float, default=1.0)
+    parser.add_argument("--l2", type=float, default=0.02)
+    parser.add_argument("--pairs-per-epoch", type=int, default=1024)
     parser.add_argument("--repeats", type=int, default=1,
                         help="number of seeded query-disjoint holdouts (default: 1)")
     parser.add_argument("--folds", type=int,
@@ -547,6 +558,12 @@ def main():
     args = parser.parse_args()
     if args.epochs < 1:
         parser.error("--epochs must be at least 1")
+    if args.learning_rate <= 0:
+        parser.error("--learning-rate must be positive")
+    if args.l2 < 0:
+        parser.error("--l2 must be nonnegative")
+    if args.pairs_per_epoch < 1:
+        parser.error("--pairs-per-epoch must be at least 1")
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
     if args.folds is not None and args.folds < 2:
@@ -555,10 +572,12 @@ def main():
         data = synthetic_demo()
         if args.folds is not None:
             result = run_kfold(data, folds=args.folds, seed=args.seed, epochs=args.epochs,
-                               ablations=args.ablations)
+                               ablations=args.ablations, learning_rate=args.learning_rate,
+                               l2=args.l2, pairs_per_epoch=args.pairs_per_epoch)
         else:
             result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
-                                  ablations=args.ablations)
+                                  ablations=args.ablations, learning_rate=args.learning_rate,
+                                  l2=args.l2, pairs_per_epoch=args.pairs_per_epoch)
         result["status"] = "synthetic sanity check only; no efficacy claim"
         data_source = {"kind": "generated synthetic sanity data", "generator_seed": 43}
     elif args.csv:
@@ -570,10 +589,14 @@ def main():
                 hits_edges = [(row["source"], row["target"]) for row in edge_reader]
         if args.folds is not None:
             result = run_kfold(data, folds=args.folds, seed=args.seed, epochs=args.epochs,
-                               hits_edges=hits_edges, ablations=args.ablations)
+                               hits_edges=hits_edges, ablations=args.ablations,
+                               learning_rate=args.learning_rate, l2=args.l2,
+                               pairs_per_epoch=args.pairs_per_epoch)
         else:
             result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
-                                  hits_edges=hits_edges, ablations=args.ablations)
+                                  hits_edges=hits_edges, ablations=args.ablations,
+                                  learning_rate=args.learning_rate, l2=args.l2,
+                                  pairs_per_epoch=args.pairs_per_epoch)
         data_source = {"kind": "user-provided CSV", "sha256": sha256_file(args.csv)}
         if args.edges:
             data_source["edges_sha256"] = sha256_file(args.edges)
@@ -584,6 +607,11 @@ def main():
         "code_sha256": sha256_file(Path(__file__)),
         "seed": args.seed,
         "epochs": args.epochs,
+        "learning_rate": args.learning_rate,
+        "l2_regularization": args.l2,
+        "pairs_per_epoch": args.pairs_per_epoch,
+        "ndcg_k": 10,
+        "bootstrap_samples": 4000,
         "repeats": args.repeats,
         "folds": args.folds,
         "ablations": args.ablations,

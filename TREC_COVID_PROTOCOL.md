@@ -39,7 +39,7 @@ Construct context from topic text only, never qrels or candidate outcomes. These
 After preprocessing has generated the local candidate and edge CSVs:
 
 ```powershell
-python acpr.py D:\acpr_data\trec_covid\candidates.csv --edges D:\acpr_data\trec_covid\edges.csv --folds 5 --seed 7 --epochs 350 --ablations --output D:\acpr_data\trec_covid\results.json
+python acpr.py D:\acpr_data\trec_covid\candidates.csv --edges D:\acpr_data\trec_covid\edges.csv --folds 5 --seed 7 --epochs 350 --learning-rate 1.0 --l2 0.02 --pairs-per-epoch 1024 --ablations --output D:\acpr_data\trec_covid\results.json
 ```
 
 The generated manifest records exact source and output hashes and preprocessing counts. Results are not available yet; do not cite synthetic demo scores as experimental evidence.
