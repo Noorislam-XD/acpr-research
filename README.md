@@ -6,6 +6,8 @@ Adaptive Contextual PageRank (ACPR) is the working name for an experiment in que
 
 Combining link, content, temporal, and quality signals is established information-retrieval practice. Query-contextual PageRank itself was studied as Topic-Sensitive PageRank, and learned query-dependent feature fusion and adaptive freshness/relevance trade-offs also have prior work. The current ACPR formula is therefore **not established as a new algorithm**. The responsible near-term contribution is an empirical study: **does this particular, transparent four-signal gating model improve held-out ranking quality over strong link-only and fixed-fusion baselines, under a clean query-disjoint evaluation?** Any novelty claim must wait for a complete literature review and suitable experiments.
 
+An exploratory license-filtered TREC-COVID pilot is now complete. The partial three-signal model did not outperform equal-weight fusion. See [the aggregate results and limitations](RESULTS_TREC_COVID.md), [the manuscript draft](PAPER_DRAFT.md), and [the protocol](TREC_COVID_PROTOCOL.md). The corpus and per-run predictions remain local and are not included here.
+
 ## Model
 
 For query `q`, let `z(q)` be a four-value context vector in `[0,1]` indicating the relative need for link authority, semantic match, freshness, and trust. Let `x(p,q)` contain the corresponding normalized candidate-page signals. The adaptive mixture is:

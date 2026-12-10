@@ -1,12 +1,12 @@
 # An Empirical Study of Adaptive Contextual Fusion for Web Ranking
 
-**Status:** working draft with an exploratory, license-filtered TREC-COVID pilot; no claim of algorithmic novelty or deployment superiority.
+**Status:** working manuscript with an exploratory, license-filtered TREC-COVID pilot; no claim of algorithmic novelty or deployment superiority.
 
 **Authors:** To be confirmed by the actual contributors. Do not submit with invented names, affiliations, or claims.
 
 ## Abstract
 
-Web ranking systems combine multiple signals, and prior work has studied query-dependent learning-to-rank features, topic-sensitive PageRank, and adaptive freshness/relevance trade-offs. This work-in-progress evaluates whether one transparent softmax mixture over link importance, semantic relevance, freshness, and a declared source-quality signal improves held-out ranking quality over PageRank and fixed-weight fusion. The mixture weights are conditioned on a query-context vector and fit with pairwise logistic loss over relevance judgments. The current implementation is a reproducible Python scaffold only. It has not yet been evaluated on a public benchmark with aligned graph, content, temporal, source-quality, and relevance data; therefore it makes no effectiveness claim and does not claim the high-level idea is novel. The planned evaluation uses query-disjoint splits, NDCG@10, ablations, paired uncertainty estimates, and computational-cost reporting.
+Web ranking systems combine multiple signals, and prior work has studied query-dependent learning-to-rank features, topic-sensitive PageRank, and adaptive freshness/relevance trade-offs. This work evaluates a transparent softmax mixture over link importance, lexical text match, freshness, and a source-quality signal on a license-filtered TREC-COVID/CORD-19 benchmark. The weights are conditioned on heuristic query-context features and fit with pairwise logistic loss. In a five-fold query-disjoint evaluation repeated over four seeds, this partial three-signal model did not improve over equal-weight fusion (macro NDCG@10 0.434 vs. 0.472); its difference from BM25 was uncertain. Trust was unavailable and held at zero. The results do not establish novelty or improvement over production search systems. They motivate further evaluation of whether contextual gating adds value beyond simple fixed fusion.
 
 ## 1. Research question
 
@@ -43,7 +43,7 @@ Existing research already studies multiple query-dependent ranking features and 
 
 ## 5. Results
 
-The primary 180-day freshness setting was evaluated with five-fold query-disjoint cross-validation over four seeds. Each seed tested all 50 queries once; we average the four held-out NDCG values per query, then compute macro means and paired query-bootstrap intervals over the 50 query means (4,000 resamples). Values below are exploratory estimates on the license-filtered judged candidate pool.
+The primary results and reproducibility fingerprints are documented in [RESULTS_TREC_COVID.md](RESULTS_TREC_COVID.md). The 180-day freshness setting used five-fold query-disjoint cross-validation over four seeds. Each seed tested all 50 queries once; we average the four held-out NDCG values per query, then compute macro means and paired query-bootstrap intervals over the 50 query means (4,000 resamples). Values are exploratory estimates on the license-filtered judged candidate pool.
 
 | Method | Mean NDCG@10 |
 | --- | ---: |
@@ -64,7 +64,7 @@ These results do not support the initial hypothesis that adaptive weighting impr
 
 ## 6. Limitations
 
-The current prototype consumes precomputed signals and does not implement a crawler, semantic encoder, or validated trust estimator. Public benchmark compatibility may require dropping one or more proposed signals. Query-intent features can leak labels if constructed carelessly. A public offline ranking benchmark cannot establish superiority over Google's private production ranking system.
+The current prototype consumes precomputed signals and does not implement a crawler, semantic encoder, or validated trust estimator. The TREC-COVID pilot uses BM25 as a lexical text signal and has no trust feature. The dataset is restricted to 50 topics and a conservative license-filtered judgment pool; the citation graph has low coverage. Query-intent features can leak labels if constructed carelessly. A public offline ranking benchmark cannot establish superiority over Google's private production ranking system. The full experiment used source commit `c5f9824`; the current source exposes the same optimizer defaults but the full benchmark was not rerun on that later snapshot.
 
 ## References
 
@@ -81,4 +81,4 @@ The current prototype consumes precomputed signals and does not implement a craw
 11. Voorhees, E. et al. (2020). TREC-COVID: Constructing a pandemic information retrieval test collection. *SIGIR Forum, 54*(1). https://doi.org/10.1145/3451964.3451965
 12. Wang, L. L. et al. (2020). CORD-19: The COVID-19 Open Research Dataset. *Proceedings of the 1st Workshop on NLP for COVID-19 at ACL 2020*. https://aclanthology.org/2020.nlpcovid19-acl.1/
 
-Verify all bibliographic details and add the directly relevant personalized-PageRank, trust/spam-ranking, and temporal-retrieval literature before submission.
+Before submission, verify all bibliographic details, complete a focused novelty review, report compute costs, and add actual author names and affiliations. Do not invent authorship or affiliations. The current draft is not submission-ready.
