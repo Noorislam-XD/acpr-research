@@ -31,6 +31,7 @@ python acpr.py judged_candidates.csv --edges web_edges.csv
 python acpr.py judged_candidates.csv --repeats 5
 python acpr.py judged_candidates.csv --repeats 5 --output results/run.json
 python acpr.py judged_candidates.csv --repeats 5 --ablations --output results/ablations.json
+python acpr.py judged_candidates.csv --folds 5 --ablations --edges web_edges.csv --output results/five-fold.json
 ```
 
 `--demo` generates toy labels from a known synthetic rule. It only checks that the optimization/evaluation pipeline executes; its scores are **not research evidence**.
@@ -38,6 +39,8 @@ python acpr.py judged_candidates.csv --repeats 5 --ablations --output results/ab
 `--output` saves the same JSON printed to the console, including the Python version, code SHA-256, input CSV and optional edge-list hashes, seed, epoch count, repeat count, and split fraction. Keep the result JSON with the exact input files and record the dataset terms and preprocessing separately. The hash proves file identity, not dataset permission or scientific validity.
 
 `--ablations` trains four additional adaptive models, each with one signal removed, and reports macro NDCG@10 plus paired query-bootstrap intervals for the full-model minus ablated-model difference. It also reports per-ablation and total ablation training time. The option multiplies training time and should be enabled for research runs, not quick smoke checks. A positive delta means removing that signal reduced NDCG on that split; an interval spanning zero is inconclusive.
+
+For a non-overlapping evaluation, `--folds K` assigns every query to exactly one held-out fold and aggregates out-of-fold NDCG and paired query-bootstrap intervals. `--folds` takes precedence over `--repeats`. Fold models fit normalization and ranking weights using only their training queries.
 
 Candidate CSV columns:
 
@@ -54,7 +57,7 @@ source,target
 doc-1,doc-2
 ```
 
-The evaluator reports macro NDCG@10 for PageRank, an equal-weight mixture, a learned query-independent four-signal mixture, and learned ACPR; with `--edges`, it also computes per-query HITS authority over the induced graph of that query's candidates. It reports paired query-bootstrap 95% confidence intervals for ACPR's NDCG difference from each baseline. `--repeats N` runs N seeded query-disjoint holdouts and summarizes mean/min/max NDCG; test queries can overlap across repeat splits, so these are a stability check rather than independent-fold estimates. `--ablations` tests the contribution of each signal within ACPR. This remains an initial scaffold: computational-cost measurements and a permitted benchmark with compatible graph and relevance data are still required for a paper-quality claim.
+The evaluator reports macro NDCG@10 for PageRank, the semantic/text-match signal alone, an equal-weight mixture, a learned query-independent four-signal mixture, and learned ACPR; with `--edges`, it also computes per-query HITS authority over the induced graph of that query's candidates. When the semantic feature is BM25, `semantic_only` is the BM25 baseline. It reports paired query-bootstrap 95% confidence intervals for ACPR's NDCG difference from each baseline. `--repeats N` runs N seeded query-disjoint holdouts and summarizes mean/min/max NDCG; test queries can overlap across repeat splits, so these are a stability check rather than independent-fold estimates. `--folds K` provides non-overlapping out-of-fold evaluation. `--ablations` tests the contribution of each signal within ACPR. This remains an initial scaffold: a permitted benchmark and full computational-cost reporting are still required for a paper-quality claim.
 
 ## Current limitations
 

@@ -268,9 +268,10 @@ def ndcg(rows: Sequence[Candidate], scores: dict[str, float], k: int = 10) -> fl
 def evaluate(candidates: Sequence[Candidate], matrix: Sequence[Sequence[float]] | None = None,
              k: int = 10, hits_by_query: dict[str, dict[str, float]] | None = None) -> dict[str, float]:
     grouped = _group(candidates)
-    methods = {"pagerank": [], "fixed_equal": [], "acpr_adaptive": []}
+    methods = {"pagerank": [], "semantic_only": [], "fixed_equal": [], "acpr_adaptive": []}
     for rows in grouped.values():
         methods["pagerank"].append(ndcg(rows, {r.doc_id: r.signals[0] for r in rows}, k))
+        methods["semantic_only"].append(ndcg(rows, {r.doc_id: r.signals[1] for r in rows}, k))
         methods["fixed_equal"].append(ndcg(rows, {r.doc_id: sum(r.signals) / 4 for r in rows}, k))
         if hits_by_query is not None:
             query_hits = hits_by_query.get(rows[0].query_id, {})
@@ -294,6 +295,7 @@ def evaluate_with_uncertainty(candidates: Sequence[Candidate], matrix: Sequence[
         weights = adaptive_weights(matrix, rows[0].context)
         scores = {
             "pagerank": {r.doc_id: r.signals[0] for r in rows},
+            "semantic_only": {r.doc_id: r.signals[1] for r in rows},
             "fixed_equal": {r.doc_id: sum(r.signals) / 4 for r in rows},
             "fixed_learned": {r.doc_id: _score(r, fixed_weights) for r in rows},
             "acpr_adaptive": {r.doc_id: _score(r, weights) for r in rows},
@@ -321,7 +323,7 @@ def evaluate_with_uncertainty(candidates: Sequence[Candidate], matrix: Sequence[
             "ci95_high": samples[int(0.975 * (bootstrap_samples - 1))],
         }
     return {"macro_ndcg_at_k": means, "paired_query_bootstrap_acpr_delta_ci95": intervals,
-            "queries": len(ids), "bootstrap_samples": bootstrap_samples}
+            "per_query_ndcg": per_query, "queries": len(ids), "bootstrap_samples": bootstrap_samples}
 
 
 def _split_queries(candidates: Sequence[Candidate], test_fraction: float, seed: int):
@@ -355,8 +357,17 @@ def synthetic_demo(seed: int = 43, query_count: int = 80, docs_per_query: int = 
 
 def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int = 7,
         epochs: int = 350, hits_by_query: dict[str, dict[str, float]] | None = None,
-        ablations: bool = False) -> dict:
-    train, test = _split_queries(candidates, test_fraction, seed)
+        ablations: bool = False, test_query_ids: set[str] | None = None) -> dict:
+    if test_query_ids is None:
+        train, test = _split_queries(candidates, test_fraction, seed)
+    else:
+        unknown = test_query_ids - set(_group(candidates))
+        if unknown:
+            raise ValueError(f"test query IDs absent from data: {', '.join(sorted(unknown))}")
+        train = [row for row in candidates if row.query_id not in test_query_ids]
+        test = [row for row in candidates if row.query_id in test_query_ids]
+        if not train or not test:
+            raise ValueError("query-disjoint fold must have non-empty train and test queries")
     train, test, signal_scaling = scale_from_training(train, test)
     started = time.perf_counter()
     matrix = fit_adaptive_weights(train, epochs=epochs, seed=seed)
@@ -405,6 +416,7 @@ def run(candidates: Sequence[Candidate], test_fraction: float = 0.25, seed: int 
                 "queries": len(per_query),
                 "bootstrap_samples": len(samples),
                 "train_seconds": fit_seconds,
+                "per_query_ndcg": per_query,
             }
         result["adaptive_signal_ablations"] = ablation_results
         result["ablation_total_seconds"] = time.perf_counter() - ablation_started
@@ -441,6 +453,82 @@ def run_repeated(candidates: Sequence[Candidate], repeats: int = 5, test_fractio
             "repeats": repeats, "aggregate_test_ndcg_at_10": summary, "runs": runs}
 
 
+def run_kfold(candidates: Sequence[Candidate], folds: int = 5, seed: int = 7, epochs: int = 350,
+              hits_edges: Sequence[tuple[str, str]] | None = None, ablations: bool = False,
+              bootstrap_samples: int = 4000) -> dict:
+    """Evaluate each query once in seeded, query-disjoint k-fold cross-validation."""
+    query_ids = sorted(_group(candidates))
+    if folds < 2 or folds > len(query_ids):
+        raise ValueError("folds must be between 2 and the number of distinct queries")
+    random.Random(seed).shuffle(query_ids)
+    test_sets = [set(query_ids[index::folds]) for index in range(folds)]
+    hits_by_query = query_hits_scores(candidates, hits_edges) if hits_edges is not None else None
+    runs = [run(candidates, seed=seed + index, epochs=epochs, hits_by_query=hits_by_query,
+                ablations=ablations, test_query_ids=test_ids)
+            for index, test_ids in enumerate(test_sets)]
+
+    per_query: dict[str, dict[str, float]] = {}
+    ablation_per_query: dict[str, dict[str, float]] = {name: {} for name in SIGNALS}
+    fold_sizes = []
+    for item in runs:
+        fold_scores = item["test_evaluation"]["per_query_ndcg"]
+        fold_sizes.append(len(fold_scores))
+        for query_id, scores in fold_scores.items():
+            if query_id in per_query:
+                raise ValueError(f"query appeared in multiple test folds: {query_id}")
+            per_query[query_id] = scores
+        if ablations:
+            for signal_name in SIGNALS:
+                for query_id, score in item["adaptive_signal_ablations"][signal_name]["per_query_ndcg"].items():
+                    if query_id in ablation_per_query[signal_name]:
+                        raise ValueError(f"query appeared in multiple ablation test folds: {query_id}")
+                    ablation_per_query[signal_name][query_id] = score
+
+    names = sorted(next(iter(per_query.values())))
+    means = {name: sum(scores[name] for scores in per_query.values()) / len(per_query) for name in names}
+    rng = random.Random(seed + 191)
+    intervals = {}
+    for baseline in names:
+        if baseline == "acpr_adaptive":
+            continue
+        deltas = [scores["acpr_adaptive"] - scores[baseline] for scores in per_query.values()]
+        samples = sorted(sum(deltas[rng.randrange(len(deltas))] for _ in deltas) / len(deltas)
+                         for _ in range(bootstrap_samples))
+        intervals[baseline] = {
+            "mean_delta": sum(deltas) / len(deltas),
+            "ci95_low": samples[int(0.025 * (bootstrap_samples - 1))],
+            "ci95_high": samples[int(0.975 * (bootstrap_samples - 1))],
+        }
+    result = {
+        "protocol": "seeded query-disjoint k-fold cross-validation; each query appears in exactly one test fold",
+        "folds": folds,
+        "seed": seed,
+        "fold_test_query_counts": fold_sizes,
+        "queries": len(per_query),
+        "aggregate_test_ndcg_at_10": means,
+        "paired_query_bootstrap_acpr_delta_ci95": intervals,
+        "runs": runs,
+    }
+    if ablations:
+        result["adaptive_signal_ablations"] = {}
+        for signal_name, score_by_query in ablation_per_query.items():
+            deltas = [per_query[qid]["acpr_adaptive"] - score_by_query[qid] for qid in per_query]
+            rng = random.Random(seed + 311 + SIGNALS.index(signal_name))
+            samples = sorted(sum(deltas[rng.randrange(len(deltas))] for _ in deltas) / len(deltas)
+                             for _ in range(bootstrap_samples))
+            result["adaptive_signal_ablations"][signal_name] = {
+                "macro_ndcg_at_10": sum(score_by_query.values()) / len(score_by_query),
+                "full_minus_ablated_delta": sum(deltas) / len(deltas),
+                "paired_query_bootstrap_delta_ci95": [
+                    samples[int(0.025 * (bootstrap_samples - 1))],
+                    samples[int(0.975 * (bootstrap_samples - 1))],
+                ],
+                "queries": len(score_by_query),
+                "bootstrap_samples": bootstrap_samples,
+            }
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description="Train/evaluate ACPR on a CSV of judged query-document candidates.")
     parser.add_argument("csv", nargs="?", type=Path, help="CSV with columns documented in README.md")
@@ -450,6 +538,8 @@ def main():
     parser.add_argument("--epochs", type=int, default=350)
     parser.add_argument("--repeats", type=int, default=1,
                         help="number of seeded query-disjoint holdouts (default: 1)")
+    parser.add_argument("--folds", type=int,
+                        help="use query-disjoint k-fold cross-validation; each query is tested once")
     parser.add_argument("--output", type=Path,
                         help="optional path to save the JSON result and input/code hashes")
     parser.add_argument("--ablations", action="store_true",
@@ -459,10 +549,16 @@ def main():
         parser.error("--epochs must be at least 1")
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
+    if args.folds is not None and args.folds < 2:
+        parser.error("--folds must be at least 2")
     if args.demo:
         data = synthetic_demo()
-        result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
-                              ablations=args.ablations)
+        if args.folds is not None:
+            result = run_kfold(data, folds=args.folds, seed=args.seed, epochs=args.epochs,
+                               ablations=args.ablations)
+        else:
+            result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
+                                  ablations=args.ablations)
         result["status"] = "synthetic sanity check only; no efficacy claim"
         data_source = {"kind": "generated synthetic sanity data", "generator_seed": 43}
     elif args.csv:
@@ -472,8 +568,12 @@ def main():
             with args.edges.open("r", newline="", encoding="utf-8") as handle:
                 edge_reader = csv.DictReader(handle)
                 hits_edges = [(row["source"], row["target"]) for row in edge_reader]
-        result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
-                              hits_edges=hits_edges, ablations=args.ablations)
+        if args.folds is not None:
+            result = run_kfold(data, folds=args.folds, seed=args.seed, epochs=args.epochs,
+                               hits_edges=hits_edges, ablations=args.ablations)
+        else:
+            result = run_repeated(data, repeats=args.repeats, seed=args.seed, epochs=args.epochs,
+                                  hits_edges=hits_edges, ablations=args.ablations)
         data_source = {"kind": "user-provided CSV", "sha256": sha256_file(args.csv)}
         if args.edges:
             data_source["edges_sha256"] = sha256_file(args.edges)
@@ -485,8 +585,9 @@ def main():
         "seed": args.seed,
         "epochs": args.epochs,
         "repeats": args.repeats,
+        "folds": args.folds,
         "ablations": args.ablations,
-        "test_fraction": 0.25,
+        "test_fraction": 0.25 if args.folds is None else None,
         "data_source": data_source,
     }
     serialized = json.dumps(result, indent=2)
