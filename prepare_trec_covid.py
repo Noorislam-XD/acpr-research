@@ -372,6 +372,7 @@ def prepare(metadata_path: Path, topics_path: Path, qrels_path: Path, archive_pa
             "candidate_documents_missing_abstract": len(missing_abstract_docs),
         },
         "files": {
+            "preprocessor_sha256": sha256_file(Path(__file__)),
             "metadata_sha256": sha256_file(metadata_path),
             "topics_sha256": sha256_file(topics_path),
             "qrels_sha256": sha256_file(qrels_path),
