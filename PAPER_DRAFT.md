@@ -1,6 +1,6 @@
 # An Empirical Study of Adaptive Contextual Fusion for Web Ranking
 
-**Status:** working draft; no real-data results; the proposed high-level combination overlaps prior work and is not claimed as novel.
+**Status:** working draft with an exploratory, license-filtered TREC-COVID pilot; no claim of algorithmic novelty or deployment superiority.
 
 **Authors:** To be confirmed by the actual contributors. Do not submit with invented names, affiliations, or claims.
 
@@ -30,7 +30,7 @@ Freshness may be represented with a predeclared exponential decay `F = exp(-ln(2
 ## 3. Experimental plan
 
 - **Data:** the pilot uses the TREC-COVID Round 5 qrels and matching CORD-19 2020-07-16 snapshot. CORD-19 use is restricted to text/data mining and the preprocessing filters article records to CC0/CC-BY metadata licenses. The local filtered set contains 50 topics, 9,359 judged candidate rows, and 4,914 unique candidate papers. The derived citation graph is sparse/incomplete: 25,216 edges across 16,603 eligible papers, resolving about 3% of bibliography entries. See `TREC_COVID_PROTOCOL.md` and `BENCHMARK_ASSESSMENT.md`.
-- **Split:** seeded query-disjoint five-fold cross-validation; each query appears once in a test fold. Normalization and model fitting use training queries only.
+- **Split:** seeded query-disjoint five-fold cross-validation, repeated with seeds 7, 13, 31, and 43; each query appears once in a test fold per seed. Normalization and model fitting use training queries only.
 - **Baselines:** BM25/text-match only, PageRank, query-induced HITS, equal-weight fusion, and a learned query-independent mixture. The trust signal is unavailable and held at zero, so this is a partial three-signal evaluation. The context features are heuristic and unvalidated.
 - **Metrics:** macro NDCG@10 as primary, plus MAP/Recall@K as appropriate. Report paired per-query confidence intervals and a predeclared significance test.
 - **Ablations:** the prototype now supports `--ablations`, removing one signal at a time and returning paired query-bootstrap intervals. The benchmark study must also compare against query-intent groups and measure sensitivity to noisy trust and timestamps.
@@ -43,7 +43,24 @@ Existing research already studies multiple query-dependent ranking features and 
 
 ## 5. Results
 
-**Real benchmark evaluation is in progress.** The preprocessing pass is complete, but no benchmark ranking results are reported yet. The `--demo` mode generates labels from a synthetic rule and is only a software sanity check. Neither synthetic results nor this small, filtered pilot can establish that ACPR beats Google or another deployed search engine.
+The primary 180-day freshness setting was evaluated with five-fold query-disjoint cross-validation over four seeds. Each seed tested all 50 queries once; we average the four held-out NDCG values per query, then compute macro means and paired query-bootstrap intervals over the 50 query means (4,000 resamples). Values below are exploratory estimates on the license-filtered judged candidate pool.
+
+| Method | Mean NDCG@10 |
+| --- | ---: |
+| Equal-weight fusion | 0.472 |
+| Learned static fusion | 0.463 |
+| BM25 only | 0.452 |
+| Adaptive ACPR (partial three-signal) | 0.434 |
+| HITS authority | 0.335 |
+| PageRank | 0.196 |
+
+Paired adaptive-minus-baseline query-bootstrap 95% intervals were: equal fusion **−0.038 [−0.077, −0.002]**; learned static fusion **−0.029 [−0.063, 0.004]**; BM25 **−0.018 [−0.082, 0.047]**; HITS **+0.099 [+0.016, +0.174]**; PageRank **+0.237 [+0.162, +0.315]**. On this pilot, ACPR did not improve on equal fusion or BM25. It exceeded the graph-only baselines, but the extracted graph was sparse and incomplete, so that comparison is limited.
+
+At seed 7, the 30-, 90-, 180-, and 365-day freshness half-lives produced ACPR NDCG@10 of 0.426, 0.420, 0.435, and 0.453, respectively. Equal fusion scored 0.434, 0.459, 0.472, and 0.484; BM25 scored 0.452 at all four settings. ACPR did not exceed equal fusion at any tested half-life. The 180-day multi-seed estimate above is the primary result; this sensitivity table uses one seed and is exploratory.
+
+At the 180-day seed-7 setting, removing link changed ACPR NDCG from 0.4353 to 0.4338 (full-minus-ablated **+0.0014**, 95% interval [−0.0002, +0.0045]); removing text match reduced it to 0.4045 (**+0.0308**, [−0.0033, +0.0643]); removing freshness raised it to 0.4531 (**−0.0178**, [−0.0846, +0.0443]). The trust ablation is degenerate because the trust feature is constant zero.
+
+These results do not support the initial hypothesis that adaptive weighting improves over fixed fusion on this dataset. The sample is small (50 topics), the judgment pool is incomplete, 86.5% of qrel rows were removed by the conservative article-license filter, the citation graph resolves only about 3% of bibliography entries to permitted corpus documents, query-context values are hand-designed heuristics, and trust is absent. This is a partial reranking study, not exhaustive retrieval and not evidence about Google Search. Synthetic demo numbers remain software sanity checks only.
 
 ## 6. Limitations
 
@@ -61,5 +78,7 @@ The current prototype consumes precomputed signals and does not implement a craw
 8. Microsoft Research. *Microsoft Learning to Rank Datasets.* Dataset description, feature list, and required agreement: https://www.microsoft.com/en-us/research/project/mslr/
 9. National Institute of Standards and Technology. *Text REtrieval Conference (TREC) Data.* https://trec.nist.gov/data.html
 10. CIR at LongEval 2026. *Ad-Hoc Scientific Retrieval, Topic Extraction From Query Logs, and User Simulation.* CLEF 2026 Working Notes. https://ceur-ws.org/Vol-4283/paper376.pdf
+11. Voorhees, E. et al. (2020). TREC-COVID: Constructing a pandemic information retrieval test collection. *SIGIR Forum, 54*(1). https://doi.org/10.1145/3451964.3451965
+12. Wang, L. L. et al. (2020). CORD-19: The COVID-19 Open Research Dataset. *Proceedings of the 1st Workshop on NLP for COVID-19 at ACL 2020*. https://aclanthology.org/2020.nlpcovid19-acl.1/
 
 Verify all bibliographic details and add the directly relevant personalized-PageRank, trust/spam-ranking, and temporal-retrieval literature before submission.
