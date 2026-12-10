@@ -147,8 +147,12 @@ def read_metadata(path: Path):
                 sha = raw_sha.strip().lower()
                 if sha:
                     parse_basename_to_doc.setdefault(f"{sha}.json", doc_id)
-    title_to_doc = {" ".join(tokenize(info["title"])): doc_id for doc_id, info in docs.items()
-                    if info["title"]}
+    title_candidates: dict[str, list[str]] = defaultdict(list)
+    for doc_id, info in docs.items():
+        normalized_title = " ".join(tokenize(info["title"]))
+        if normalized_title:
+            title_candidates[normalized_title].append(doc_id)
+    title_to_doc = {title: ids[0] for title, ids in title_candidates.items() if len(ids) == 1}
     return docs, doi_to_doc, title_to_doc, parse_path_to_doc, parse_basename_to_doc
 
 
@@ -280,11 +284,14 @@ def prepare(metadata_path: Path, topics_path: Path, qrels_path: Path, archive_pa
     rows = []
     future_dates = 0
     missing_dates = 0
+    missing_abstract_docs = set()
     for query_id, judgments in filtered_qrels.items():
         topic = topics[query_id]
         context = query_context(topic)
         for doc_id, relevance in judgments.items():
             info = docs[doc_id]
+            if not info["abstract"]:
+                missing_abstract_docs.add(doc_id)
             published = None
             try:
                 published = date.fromisoformat(info["publish_time"][:10])
@@ -355,6 +362,7 @@ def prepare(metadata_path: Path, topics_path: Path, qrels_path: Path, archive_pa
             **graph_stats,
             "future_publication_dates_clamped_to_snapshot": future_dates,
             "missing_publication_dates": missing_dates,
+            "candidate_documents_missing_abstract": len(missing_abstract_docs),
         },
         "files": {
             "metadata_sha256": sha256_file(metadata_path),
