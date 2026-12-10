@@ -2,7 +2,7 @@
 
 **Status:** working manuscript with an exploratory, license-filtered TREC-COVID pilot; no claim of algorithmic novelty or deployment superiority.
 
-**Authors:** To be confirmed by the actual contributors. Do not submit with invented names, affiliations, or claims.
+**Author:** Noor Islam. **Affiliation:** To be provided. Do not submit with invented affiliations or claims.
 
 ## Abstract
 
