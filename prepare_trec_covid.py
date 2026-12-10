@@ -48,6 +48,7 @@ def sha256_file(path: Path) -> str:
 def normalize_doi(value: str) -> str:
     value = value.strip().lower()
     value = re.sub(r"^https?://(dx\.)?doi\.org/", "", value)
+    value = re.sub(r"^doi:\s*", "", value)
     return value.strip().rstrip(".,;)")
 
 
@@ -162,6 +163,7 @@ def extract_citation_edges(archive: Path, docs: dict[str, dict], doi_to_doc: dic
     eligible = set(docs)
     edges: set[tuple[str, str]] = set()
     stats = Counter()
+    parsed_source_docs = set()
     with tarfile.open(archive, mode="r:gz") as bundle:
         for member in bundle:
             if not member.isfile() or not member.name.lower().endswith(".json"):
@@ -174,6 +176,7 @@ def extract_citation_edges(archive: Path, docs: dict[str, dict], doi_to_doc: dic
             if stream is None:
                 continue
             stats["eligible_parse_files_seen"] += 1
+            parsed_source_docs.add(doc_id)
             try:
                 parsed = json.load(stream)
             except (json.JSONDecodeError, UnicodeDecodeError):
@@ -190,6 +193,7 @@ def extract_citation_edges(archive: Path, docs: dict[str, dict], doi_to_doc: dic
                 for raw_doi in dois:
                     target = doi_to_doc.get(normalize_doi(str(raw_doi)))
                     if target:
+                        stats["doi_matched_references"] += 1
                         break
                 if target is None and isinstance(entry, dict):
                     title = " ".join(tokenize(str(entry.get("title", ""))))
@@ -202,6 +206,9 @@ def extract_citation_edges(archive: Path, docs: dict[str, dict], doi_to_doc: dic
                 else:
                     stats["unmatched_references"] += 1
     stats["unique_edges"] = len(edges)
+    stats["eligible_source_documents_with_parse"] = len(parsed_source_docs)
+    stats["eligible_documents_with_parse_path"] = sum(bool(info["paths"]) for info in docs.values())
+    stats["eligible_documents_without_parse_path"] = len(docs) - stats["eligible_documents_with_parse_path"]
     return edges, dict(stats)
 
 
