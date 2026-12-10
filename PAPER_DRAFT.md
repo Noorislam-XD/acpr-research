@@ -29,9 +29,9 @@ Freshness may be represented with a predeclared exponential decay `F = exp(-ln(2
 
 ## 3. Experimental plan
 
-- **Data:** LongEval 2026 Sci Retrieval and TREC-COVID/CORD-19 are candidates for partial three-signal studies (link/citation, text matching, and time). LongEval's official baselines include BM25 and Qwen3-Embedding-4B, but its repository record remains an unpublished preview with a blank license field as checked 2026-12-11. CORD-19 has 50 TREC-COVID topics and time-specific snapshots, but its license limits use to text/data mining and individual paper licenses vary. Do not use either until reuse terms are accepted/clear and the graph mapping is validated. MSLR-WEB10K offers PageRank and quality features but requires accepted terms and lacks timestamps/raw query text. See `BENCHMARK_ASSESSMENT.md`.
-- **Split:** query-disjoint train/validation/test, with all normalization and model selection fit on training/validation only.
-- **Baselines:** PageRank; HITS where a comparable graph is available; equal-weight fusion; a learned query-independent four-signal mixture; and a strong published learning-to-rank baseline if the dataset supports it. Repeat query-disjoint holdouts with declared seeds and report split-to-split variation.
+- **Data:** the pilot uses the TREC-COVID Round 5 qrels and matching CORD-19 2020-07-16 snapshot. CORD-19 use is restricted to text/data mining and the preprocessing filters article records to CC0/CC-BY metadata licenses. The local filtered set contains 50 topics, 9,359 judged candidate rows, and 4,914 unique candidate papers. The derived citation graph is sparse/incomplete: 25,216 edges across 16,603 eligible papers, resolving about 3% of bibliography entries. See `TREC_COVID_PROTOCOL.md` and `BENCHMARK_ASSESSMENT.md`.
+- **Split:** seeded query-disjoint five-fold cross-validation; each query appears once in a test fold. Normalization and model fitting use training queries only.
+- **Baselines:** BM25/text-match only, PageRank, query-induced HITS, equal-weight fusion, and a learned query-independent mixture. The trust signal is unavailable and held at zero, so this is a partial three-signal evaluation. The context features are heuristic and unvalidated.
 - **Metrics:** macro NDCG@10 as primary, plus MAP/Recall@K as appropriate. Report paired per-query confidence intervals and a predeclared significance test.
 - **Ablations:** the prototype now supports `--ablations`, removing one signal at a time and returning paired query-bootstrap intervals. The benchmark study must also compare against query-intent groups and measure sensitivity to noisy trust and timestamps.
 - **Efficiency:** report training time, inference time per candidate/query, memory, graph size, and iteration/convergence settings.
@@ -43,7 +43,7 @@ Existing research already studies multiple query-dependent ranking features and 
 
 ## 5. Results
 
-**No real benchmark results are available yet.** The `--demo` mode generates labels from a synthetic rule and is only a software sanity check. It cannot support a claim that ACPR beats PageRank or any deployed search engine.
+**Real benchmark evaluation is in progress.** The preprocessing pass is complete, but no benchmark ranking results are reported yet. The `--demo` mode generates labels from a synthetic rule and is only a software sanity check. Neither synthetic results nor this small, filtered pilot can establish that ACPR beats Google or another deployed search engine.
 
 ## 6. Limitations
 

@@ -9,7 +9,9 @@
 - Exclude qrels grade `-1` as unjudged; retain graded relevance 0, 1, and 2.
 - Data live outside the repository. Publish only source code, aggregate metrics, derived feature definitions, file hashes, and methods; do not check data or feature CSVs into Git.
 
-The initial metadata screen found 16,603 unique eligible corpus documents; 16,333 have a parsed-text path. The filtered qrels retain 9,359 query-document judgments over 4,914 unique documents. All 50 topics retain at least one relevant document; each retains at least 85 judged candidates. Among retained candidate documents, 433 lack abstracts and 0 lack publication dates. BM25 falls back to title-only text for documents without abstracts.
+The metadata screen found 16,603 unique eligible corpus documents; 16,333 have a parsed-text path. The filtered qrels retain 9,359 query-document judgments over 4,914 unique documents. All 50 topics retain at least one relevant document; each retains at least 85 judged candidates. Among retained candidates, 433 unique documents lack abstracts and 91 query-document rows lack publication dates. BM25 falls back to title-only text when abstracts are absent; missing dates receive freshness zero.
+
+The citation extraction pass found 1,637,229 bibliography entries, matched 32,481 entries by DOI and 16,423 by unique exact title, and produced 25,216 unique eligible graph edges. The graph has 10,956 incident nodes. Of the 4,914 judged candidate documents, 3,736 are incident to at least one edge; the per-query induced HITS graphs contain 6,808 edges in total, and all 50 topics have at least one induced edge. This is a sparse/incomplete citation graph: only about 3% of bibliography entries resolve to a permitted CORD-19 document, so graph-based results must be qualified accordingly.
 
 ## Signals
 
@@ -20,7 +22,7 @@ The initial metadata screen found 16,603 unique eligible corpus documents; 16,33
 
 ## Query context
 
-Construct context from topic text only, never qrels or candidate outcomes. `need_link` and `need_freshness` use fixed lexical cue counts from query, question, and narrative; `need_semantic` is unique token count from query plus question divided by 12 and clipped to 1; `need_trust` uses a fixed clinical/reliability cue count. These are exploratory query descriptors, not validated measures of user intent. Report the cue definitions and avoid claims that they establish what users need.
+Construct context from topic text only, never qrels or candidate outcomes. These fixed lexical/specificity rules produce 28 distinct context vectors across the 50 topics. `need_link` and `need_freshness` use fixed lexical cue counts from query, question, and narrative; `need_semantic` is unique token count from query plus question divided by 12 and clipped to 1; `need_trust` uses a fixed clinical/reliability cue count. These are exploratory query descriptors, not validated measures of user intent. Report the cue definitions and avoid claims that they establish what users need.
 
 ## Evaluation
 
