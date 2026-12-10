@@ -8,6 +8,10 @@ Combining link, content, temporal, and quality signals is established informatio
 
 An exploratory license-filtered TREC-COVID pilot is now complete. The partial three-signal model did not outperform equal-weight fusion. See [the aggregate results and limitations](RESULTS_TREC_COVID.md), [the manuscript draft](PAPER_DRAFT.md), and [the protocol](TREC_COVID_PROTOCOL.md). The corpus and per-run predictions remain local and are not included here.
 
+## License
+
+The code in this repository is licensed under the [MIT License](LICENSE). This license applies to the project code and documentation; it does not grant rights to the TREC-COVID or CORD-19 datasets.
+
 ## Model
 
 For query `q`, let `z(q)` be a four-value context vector in `[0,1]` indicating the relative need for link authority, semantic match, freshness, and trust. Let `x(p,q)` contain the corresponding normalized candidate-page signals. The adaptive mixture is:
